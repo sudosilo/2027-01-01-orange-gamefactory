@@ -176,6 +176,10 @@ function sfx(name) {
       need(dk.state === "playing", "Start did not start the game.");
       const open = dk.board.map((v, i) => (v ? -1 : i)).filter(i => i >= 0);
       need(open.length > 10, "The puzzle came out already solved.");
+      const first = open[0], wrong = dk.solution[first] % 9 + 1;
+      dokuGridEl.querySelector('[data-cell="' + first + '"]').click();
+      dokuPalEl.querySelector('[data-sym="' + wrong + '"]').click();
+      need(!dokuStatusEl.textContent && !dokuGridEl.querySelector(".bad"), "The game gave away a wrong move.");
       for (const i of open) {
         dokuGridEl.querySelector('[data-cell="' + i + '"]').click();
         dokuPalEl.querySelector('[data-sym="' + dk.solution[i] + '"]').click();
@@ -1155,8 +1159,8 @@ function dokuScanCost() { return hack.tools.scanner ? 2 : 5; }
 
 function dokuStats() {
   const campaign = !!dk.ctx.campaign;
-  document.getElementById("dokuStatLabelA").textContent = campaign ? "Strikes" : "Mistakes";
-  document.getElementById("dokuStatA").textContent = campaign ? dk.strikes + " of " + HACK_STRIKES : dk.mistakes;
+  document.getElementById("dokuStatLabelA").textContent = "Left";
+  document.getElementById("dokuStatA").textContent = dk.board.filter(v => !v).length;
   document.getElementById("dokuStatBoxB").hidden = !campaign;
   document.getElementById("dokuStatB").textContent = hack.nodes;
   dokuHintButton.textContent = campaign ? "Scan for " + dokuScanCost() + " nodes" : "Hint";
@@ -1168,7 +1172,7 @@ function dokuDraw() {
   const selValue = sel >= 0 ? dk.board[sel] : 0;
   const sr = Math.floor(sel / 9), sc = sel % 9;
   const counts = Array(10).fill(0);
-  for (let i = 0; i < 81; i++) if (dk.board[i] && !dk.bad.has(i)) counts[dk.board[i]]++;
+  for (let i = 0; i < 81; i++) if (dk.board[i]) counts[dk.board[i]]++;
 
   dokuGridEl.querySelectorAll(".dcell").forEach(el => {
     const i = Number(el.dataset.cell);
@@ -1247,7 +1251,8 @@ function dokuStart() {
 }
 
 function dokuCheckWin() {
-  for (let i = 0; i < 81; i++) if (dk.board[i] !== dk.solution[i]) return;
+  if (dk.board.some(v => !v)) return;
+  if (dk.board.some((v, i) => v !== dk.solution[i])) { dokuStatus("The board is full, but something is not right.", "warn"); return; }
   dk.state = "won";
   dk.selected = -1;
   if (dk.ctx.campaign) {
@@ -1259,7 +1264,7 @@ function dokuCheckWin() {
     saveHack();
     dokuShowOverlay("Owned", target.name + " joined your botnet for " + target.nodes + " nodes. Rank: " + hackRank().name + ".", "Hack the next target");
   } else {
-    dokuShowOverlay("Solved", dk.mistakes ? "Solved with " + dk.mistakes + " wrong " + plural(dk.mistakes, "move") + "." : "Clean solve with no wrong moves.", "New puzzle");
+    dokuShowOverlay("Solved", "Every row, column, and box checks out.", "New puzzle");
   }
   dokuDraw();
 }
@@ -1267,32 +1272,8 @@ function dokuCheckWin() {
 function dokuPlace(v) {
   const i = dk.selected;
   if (dk.state !== "playing" || i < 0 || dk.given[i]) return;
-  if (dk.board[i] === v && !dk.bad.has(i)) return;
   dk.board[i] = v;
-  if (v !== dk.solution[i]) {
-    dk.bad.add(i);
-    dk.mistakes++;
-    if (dk.ctx.campaign) {
-      if (dk.shield > 0) {
-        dk.shield--;
-        dokuStatus("Wrong tool there. The rootkit hid it, so no strike.", "warn");
-      } else {
-        dk.strikes++;
-        if (dk.strikes >= HACK_STRIKES) {
-          dk.state = "over";
-          dokuDraw();
-          dokuShowOverlay("Traced", "The admins traced you. " + dk.ctx.target.name + " is still out there.", "Try again");
-          return;
-        }
-        dokuStatus("Wrong tool there. Strike " + dk.strikes + " of " + HACK_STRIKES + ".", "warn");
-      }
-    } else {
-      dokuStatus("That symbol breaks a row, column, or box.", "warn");
-    }
-  } else {
-    dk.bad.delete(i);
-    dokuStatus("");
-  }
+  dokuStatus("");
   dokuDraw();
   dokuCheckWin();
 }
@@ -1308,7 +1289,7 @@ function dokuErase() {
 function dokuHint() {
   if (dk.state !== "playing") return;
   let i = dk.selected;
-  if (i < 0 || dk.given[i] || (dk.board[i] === dk.solution[i])) {
+  if (i < 0 || dk.given[i]) {
     const open = dk.board.map((v, n) => (v !== dk.solution[n] ? n : -1)).filter(n => n >= 0);
     if (!open.length) return;
     i = pick(open);
