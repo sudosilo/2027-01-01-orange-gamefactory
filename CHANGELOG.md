@@ -1,0 +1,1 @@
+2027-01-01, v2027.01.01. Created Game Factory, where you order a kind of game, pick a look, and play it. You can draw your own pictures, edit every part, and share or export what you make. The sudoku no longer gives away wrong moves, and finished games stay in view.
